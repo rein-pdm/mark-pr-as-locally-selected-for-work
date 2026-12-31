@@ -1,22 +1,117 @@
 //! Print the path of the pick file for these targets. It replaces rein pr-pick's `scripts/pick-file.sh`.
 
-use std::{env, fs, path::PathBuf, process::ExitCode};
+use std::{env, fmt, fs, path::PathBuf, process::ExitCode};
+
+const USAGE: &str =
+    "usage: mark-pr-as-locally-selected-for-work [--run <id>] <owner|owner/repo>...";
+
+/// Why the arguments are rejected. Printed on stderr before the usage line.
+#[derive(Debug)]
+enum ParseError {
+    NotUtf8(usize),
+    MissingRunId,
+    BadRunId(String),
+    NoTargets,
+    BadTarget(String),
+    Flag(String),
+}
+
+impl fmt::Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Self::NotUtf8(n) => write!(f, "argument {n} is not valid UTF-8"),
+            Self::MissingRunId => write!(f, "--run needs an id"),
+            Self::BadRunId(id) => write!(
+                f,
+                "invalid run id: {id:?}; it must be non-empty, must not start with '-', and must not contain whitespace"
+            ),
+            Self::NoTargets => write!(f, "no targets given"),
+            Self::BadTarget(t) => write!(
+                f,
+                "invalid target: {t:?}; it must be non-empty and must not contain whitespace"
+            ),
+            Self::Flag(t) => write!(f, "unknown or misplaced flag: {t:?}; give --run once, before the targets"),
+        }
+    }
+}
 
 fn main() -> ExitCode {
-    let targets: Vec<String> = env::args().skip(1).collect();
-    if targets.is_empty() {
-        eprintln!("usage: mark-pr-as-locally-selected-for-work <owner|owner/repo>...");
-        return ExitCode::from(2);
+    let mut args = Vec::new();
+    for (index, arg) in env::args_os().skip(1).enumerate() {
+        match arg.into_string() {
+            Ok(arg) => args.push(arg),
+            Err(_) => return usage_error(&ParseError::NotUtf8(index + 1)),
+        }
     }
+    let (run, targets) = match parse(&args) {
+        Ok(parsed) => parsed,
+        Err(e) => return usage_error(&e),
+    };
     let dir = state_dir();
+    // Exit 1: the state folder cannot be created. Exit 0 prints the pick file path below.
     if let Err(e) = fs::create_dir_all(&dir) {
-        eprintln!("mark-pr-as-locally-selected-for-work: {}: {e}", dir.display());
+        eprintln!(
+            "mark-pr-as-locally-selected-for-work: {}: {e}",
+            dir.display()
+        );
         return ExitCode::from(1);
     }
-    // One line per target, the same bytes that `printf '%s\n' "$@"` writes.
-    let input: String = targets.iter().map(|t| format!("{t}\n")).collect();
-    println!("{}", dir.join(format!("pick-{}.json", posix_cksum(input.as_bytes()))).display());
+    // Without --run: one line per target, the same bytes that `printf '%s\n' "$@"` writes.
+    // With --run: a `run <id>` line, then the targets sorted byte-wise, each once.
+    let mut sorted: Vec<&String> = targets.iter().collect();
+    if run.is_some() {
+        sorted.sort();
+        sorted.dedup();
+    }
+    let mut input = run.map(|id| format!("run {id}\n")).unwrap_or_default();
+    for t in sorted {
+        input.push_str(t);
+        input.push('\n');
+    }
+    // The file name is pick-<POSIX cksum of input>.json, so the same input gives the same file.
+    println!(
+        "{}",
+        dir.join(format!("pick-{}.json", posix_cksum(input.as_bytes())))
+            .display()
+    );
     ExitCode::SUCCESS
+}
+
+/// Print the reason and the usage line on stderr, then exit 2.
+fn usage_error(e: &ParseError) -> ExitCode {
+    eprintln!("mark-pr-as-locally-selected-for-work: {e}");
+    eprintln!("{USAGE}");
+    ExitCode::from(2)
+}
+
+/// Split the arguments into the optional `--run` id and the targets. Err on a usage error.
+/// Run id: non-empty, no leading `-`, no whitespace. `--run` must come first.
+/// Target: non-empty, no whitespace. Any other argument starting with `-` is a flag error,
+/// which includes `--`, `--run=<id>`, and a repeated `--run`. Non-UTF-8 input is handled in `main`.
+fn parse(args: &[String]) -> Result<(Option<&str>, &[String]), ParseError> {
+    let (run, targets) = match args.first() {
+        Some(first) if first == "--run" => (
+            Some(args.get(1).ok_or(ParseError::MissingRunId)?.as_str()),
+            &args[2..],
+        ),
+        _ => (None, args),
+    };
+    // Flags are rejected as targets too, so a repeated or non-leading `--run` fails here.
+    let bad = |s: &str| s.is_empty() || s.starts_with('-') || s.chars().any(char::is_whitespace);
+    if let Some(id) = run.filter(|id| bad(id)) {
+        return Err(ParseError::BadRunId(id.to_string()));
+    }
+    if targets.is_empty() {
+        return Err(ParseError::NoTargets);
+    }
+    if let Some(t) = targets.iter().find(|t| bad(t.as_str())) {
+        return Err(if t.starts_with('-') {
+            ParseError::Flag(t.clone())
+        } else {
+            ParseError::BadTarget(t.clone())
+        });
+    }
+    Ok((run, targets))
 }
 
 /// The state folder: `REIN_PROJECT_CLEANUP_STATE`, else `~/.config/rein/project-cleanup`.
