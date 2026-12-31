@@ -21,10 +21,16 @@ impl fmt::Display for ParseError {
         match self {
             Self::NotUtf8 => write!(f, "an argument is not valid UTF-8"),
             Self::MissingRunId => write!(f, "--run needs an id"),
-            Self::BadRunId(id) => write!(f, "invalid run id: {id:?}"),
+            Self::BadRunId(id) => write!(
+                f,
+                "invalid run id: {id:?}; it must be non-empty, must not start with '-', and must not contain whitespace"
+            ),
             Self::NoTargets => write!(f, "no targets given"),
-            Self::BadTarget(t) => write!(f, "invalid target: {t:?}"),
-            Self::Flag(t) => write!(f, "unknown or misplaced flag: {t:?}"),
+            Self::BadTarget(t) => write!(
+                f,
+                "invalid target: {t:?}; it must be non-empty and must not contain whitespace"
+            ),
+            Self::Flag(t) => write!(f, "unknown or misplaced flag: {t:?}; --run must come first"),
         }
     }
 }
@@ -42,6 +48,7 @@ fn main() -> ExitCode {
         Err(e) => return usage_error(&e),
     };
     let dir = state_dir();
+    // Exit 1: the state folder cannot be created. Exit 0 prints the pick file path below.
     if let Err(e) = fs::create_dir_all(&dir) {
         eprintln!(
             "mark-pr-as-locally-selected-for-work: {}: {e}",
@@ -61,6 +68,7 @@ fn main() -> ExitCode {
         input.push_str(t);
         input.push('\n');
     }
+    // The file name is pick-<POSIX cksum of input>.json, so the same input gives the same file.
     println!(
         "{}",
         dir.join(format!("pick-{}.json", posix_cksum(input.as_bytes())))
@@ -77,6 +85,9 @@ fn usage_error(e: &ParseError) -> ExitCode {
 }
 
 /// Split the arguments into the optional `--run` id and the targets. Err on a usage error.
+/// Run id: non-empty, no leading `-`, no whitespace. `--run` must come first.
+/// Target: non-empty, no whitespace. Any other argument starting with `-` is a flag error,
+/// which includes `--`, `--run=<id>`, and a repeated `--run`. Non-UTF-8 input is handled in `main`.
 fn parse(args: &[String]) -> Result<(Option<&str>, &[String]), ParseError> {
     let (run, targets) = match args.first() {
         Some(first) if first == "--run" => (
@@ -94,7 +105,11 @@ fn parse(args: &[String]) -> Result<(Option<&str>, &[String]), ParseError> {
         return Err(ParseError::NoTargets);
     }
     if let Some(t) = targets.iter().find(|t| bad(t.as_str())) {
-        return Err(if t.starts_with('-') { ParseError::Flag(t.clone()) } else { ParseError::BadTarget(t.clone()) });
+        return Err(if t.starts_with('-') {
+            ParseError::Flag(t.clone())
+        } else {
+            ParseError::BadTarget(t.clone())
+        });
     }
     Ok((run, targets))
 }

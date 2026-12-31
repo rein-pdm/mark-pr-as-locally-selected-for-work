@@ -26,7 +26,9 @@ fn pick_file_name(args: &[&str]) -> String {
         .env("REIN_PROJECT_CLEANUP_STATE", &dir)
         .output()
         .unwrap();
-    let _ = fs::remove_dir_all(&dir);
+    if let Err(e) = fs::remove_dir_all(&dir) {
+        eprintln!("{}: {e}", dir.display());
+    }
     assert!(out.status.success(), "{args:?}");
     let printed = String::from_utf8(out.stdout).unwrap();
     Path::new(printed.trim_end())

@@ -8,17 +8,7 @@ It prints the path of the pick file for the given targets. It is the pick file o
 mark-pr-as-locally-selected-for-work [--run <id>] <owner|owner/repo>...
 ```
 
-Key rules:
-
-- Without `--run`: the file name is the POSIX `cksum` of the targets, one per line, in the given order.
-- With `--run <id>`: the file name is the POSIX `cksum` of the line `run <id>`, then the targets sorted byte-wise, one per line. Targets in another order give the same file. A repeated target counts once, so it gives the same file too. Runs with other ids do not overwrite each other's pick.
-- The run id must be non-empty, must not start with `-`, and must not contain whitespace.
-- Each target must be non-empty and must not contain whitespace. `--run` must come first.
-- Any other argument that starts with `-` is an error. This includes `--`, `--run=<id>`, and a repeated `--run`.
-- The target and flag rules also apply without `--run`. Inputs they reject now exit `2`. Other inputs print the same path as before.
-- An argument that is not valid UTF-8 is a usage error.
-
-The tool creates the state folder.
+`--run <id>` must come first. Each run id gives its own pick file.
 
 Exit codes:
 
@@ -28,7 +18,10 @@ Exit codes:
 
 ## State
 
-- `REIN_PROJECT_CLEANUP_STATE`: state folder. Default `~/.config/rein/project-cleanup`.
+- `REIN_PROJECT_CLEANUP_STATE`: state folder. Default `~/.config/rein/project-cleanup`. The tool creates it.
+- The pick file name is `pick-<cksum>.json`, where `<cksum>` is the POSIX `cksum` of the input.
+- Without `--run`, the input is the targets, one per line, in the given order.
+- With `--run <id>`, the input is the line `run <id>`, then the targets sorted byte-wise, one per line. A repeated target counts once. Targets in another order give the same file.
 
 ## Install
 
