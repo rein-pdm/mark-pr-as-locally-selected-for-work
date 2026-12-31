@@ -22,9 +22,9 @@ Exit codes:
 
 ## State
 
-- `REIN_PROJECT_CLEANUP_STATE`: state folder. Default `~/.config/rein/project-cleanup`. The tool creates it.
+- `REIN_PROJECT_CLEANUP_STATE`: state folder. Default `~/.config/rein/project-cleanup`. An empty value counts as unset. The tool creates the folder.
 - The pick file name is `pick-<cksum>.json`, where `<cksum>` is the POSIX `cksum` of the input.
-- Without `--run`, the input is the targets, one per line, in the given order.
+- Without `--run`, the input is the targets, one per line, in the given order. No sort, no dedupe.
 - With `--run <id>`, the input is the line `run <id>`, then the targets sorted byte-wise, one per line. A repeated target counts once. Targets in another order give the same file.
 
 ## Install
