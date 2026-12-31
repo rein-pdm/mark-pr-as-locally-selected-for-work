@@ -30,7 +30,7 @@ impl fmt::Display for ParseError {
                 f,
                 "invalid target: {t:?}; it must be non-empty and must not contain whitespace"
             ),
-            Self::Flag(t) => write!(f, "unknown or misplaced flag: {t:?}; --run must come first"),
+            Self::Flag(t) => write!(f, "unknown or misplaced flag: {t:?}; give --run once, before the targets"),
         }
     }
 }
@@ -118,9 +118,7 @@ fn parse(args: &[String]) -> Result<(Option<&str>, &[String]), ParseError> {
 fn state_dir() -> PathBuf {
     match env::var("REIN_PROJECT_CLEANUP_STATE") {
         Ok(v) if !v.is_empty() => PathBuf::from(v),
-        _ => {
-            PathBuf::from(env::var("HOME").unwrap_or_default()).join(".config/rein/project-cleanup")
-        }
+        _ => PathBuf::from(env::var("HOME").unwrap_or_default()).join(".config/rein/project-cleanup"),
     }
 }
 
@@ -140,11 +138,7 @@ pub fn posix_cksum(data: &[u8]) -> u32 {
 fn crc_step(crc: u32, byte: u8) -> u32 {
     let mut c = crc ^ (u32::from(byte) << 24);
     for _ in 0..8 {
-        c = if c & 0x8000_0000 != 0 {
-            (c << 1) ^ 0x04C1_1DB7
-        } else {
-            c << 1
-        };
+        c = if c & 0x8000_0000 != 0 { (c << 1) ^ 0x04C1_1DB7 } else { c << 1 };
     }
     c
 }

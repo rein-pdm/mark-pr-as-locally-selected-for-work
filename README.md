@@ -8,7 +8,11 @@ It prints the path of the pick file for the given targets. It is the pick file o
 mark-pr-as-locally-selected-for-work [--run <id>] <owner|owner/repo>...
 ```
 
-`--run <id>` must come first. Each run id gives its own pick file.
+Give `--run <id>` once, before the targets. Each run id gives its own pick file.
+
+```sh
+mark-pr-as-locally-selected-for-work --run a owner/repo owner/other
+```
 
 Exit codes:
 
