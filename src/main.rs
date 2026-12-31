@@ -1,6 +1,6 @@
 //! Print the path of the pick file for these targets. It replaces rein pr-pick's `scripts/pick-file.sh`.
 
-use std::{env, ffi::OsString, fmt, fs, path::PathBuf, process::ExitCode};
+use std::{env, fmt, fs, path::PathBuf, process::ExitCode};
 
 const USAGE: &str =
     "usage: mark-pr-as-locally-selected-for-work [--run <id>] <owner|owner/repo>...";
@@ -8,7 +8,7 @@ const USAGE: &str =
 /// Why the arguments are rejected. Printed on stderr before the usage line.
 #[derive(Debug)]
 enum ParseError {
-    NotUtf8,
+    NotUtf8(usize),
     MissingRunId,
     BadRunId(String),
     NoTargets,
@@ -19,7 +19,7 @@ enum ParseError {
 impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Self::NotUtf8 => write!(f, "an argument is not valid UTF-8"),
+            Self::NotUtf8(n) => write!(f, "argument {n} is not valid UTF-8"),
             Self::MissingRunId => write!(f, "--run needs an id"),
             Self::BadRunId(id) => write!(
                 f,
@@ -36,13 +36,13 @@ impl fmt::Display for ParseError {
 }
 
 fn main() -> ExitCode {
-    let Ok(args) = env::args_os()
-        .skip(1)
-        .map(OsString::into_string)
-        .collect::<Result<Vec<String>, _>>()
-    else {
-        return usage_error(&ParseError::NotUtf8);
-    };
+    let mut args = Vec::new();
+    for (index, arg) in env::args_os().skip(1).enumerate() {
+        match arg.into_string() {
+            Ok(arg) => args.push(arg),
+            Err(_) => return usage_error(&ParseError::NotUtf8(index + 1)),
+        }
+    }
     let (run, targets) = match parse(&args) {
         Ok(parsed) => parsed,
         Err(e) => return usage_error(&e),
