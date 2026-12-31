@@ -2,21 +2,46 @@
 
 use std::{env, fs, path::PathBuf, process::ExitCode};
 
+const USAGE: &str = "usage: mark-pr-as-locally-selected-for-work [--run <id>] <owner|owner/repo>...";
+
 fn main() -> ExitCode {
-    let targets: Vec<String> = env::args().skip(1).collect();
-    if targets.is_empty() {
-        eprintln!("usage: mark-pr-as-locally-selected-for-work <owner|owner/repo>...");
+    let args: Vec<String> = env::args().skip(1).collect();
+    let Some((run, targets)) = parse(&args) else {
+        eprintln!("{USAGE}");
         return ExitCode::from(2);
-    }
+    };
     let dir = state_dir();
     if let Err(e) = fs::create_dir_all(&dir) {
         eprintln!("mark-pr-as-locally-selected-for-work: {}: {e}", dir.display());
         return ExitCode::from(1);
     }
-    // One line per target, the same bytes that `printf '%s\n' "$@"` writes.
-    let input: String = targets.iter().map(|t| format!("{t}\n")).collect();
+    // Without --run: one line per target, the same bytes that `printf '%s\n' "$@"` writes.
+    // With --run: a `run <id>` line, then the targets sorted byte-wise.
+    let mut sorted: Vec<&String> = targets.iter().collect();
+    if run.is_some() {
+        sorted.sort();
+    }
+    let mut input = run.map(|id| format!("run {id}\n")).unwrap_or_default();
+    for t in sorted {
+        input.push_str(t);
+        input.push('\n');
+    }
     println!("{}", dir.join(format!("pick-{}.json", posix_cksum(input.as_bytes()))).display());
     ExitCode::SUCCESS
+}
+
+/// Split the arguments into the optional `--run` id and the targets. None on a usage error.
+fn parse(args: &[String]) -> Option<(Option<&str>, &[String])> {
+    let (run, targets) = match args.first() {
+        Some(first) if first == "--run" => (Some(args.get(1)?.as_str()), &args[2..]),
+        _ => (None, args),
+    };
+    // Flags are rejected as targets too, so a repeated or non-leading `--run` fails here.
+    let bad = |s: &str| s.is_empty() || s.starts_with('-') || s.chars().any(char::is_whitespace);
+    if run.is_some_and(bad) || targets.is_empty() || targets.iter().any(|t| bad(t.as_str())) {
+        return None;
+    }
+    Some((run, targets))
 }
 
 /// The state folder: `REIN_PROJECT_CLEANUP_STATE`, else `~/.config/rein/project-cleanup`.
