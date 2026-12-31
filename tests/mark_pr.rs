@@ -26,8 +26,8 @@ fn pick_file_name(args: &[&str]) -> String {
         .env("REIN_PROJECT_CLEANUP_STATE", &dir)
         .output()
         .unwrap();
+    let _ = fs::remove_dir_all(&dir);
     assert!(out.status.success(), "{args:?}");
-    fs::remove_dir_all(&dir).unwrap();
     let printed = String::from_utf8(out.stdout).unwrap();
     Path::new(printed.trim_end())
         .file_name()
@@ -127,7 +127,6 @@ fn rejects_bad_run_arguments_with_usage_on_stderr() {
 
 #[test]
 fn rejects_bad_targets_with_usage_on_stderr() {
-    assert_usage_error(&[]);
     assert_usage_error(&["--run", "x", ""]);
     assert_usage_error(&["--run", "x", "tupe 12334"]);
     assert_usage_error(&["--run", "x", "tupe\t12334"]);

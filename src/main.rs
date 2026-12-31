@@ -6,13 +6,14 @@ const USAGE: &str =
     "usage: mark-pr-as-locally-selected-for-work [--run <id>] <owner|owner/repo>...";
 
 /// Why the arguments are rejected. Printed on stderr before the usage line.
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 enum ParseError {
     NotUtf8,
     MissingRunId,
     BadRunId(String),
     NoTargets,
     BadTarget(String),
+    Flag(String),
 }
 
 impl fmt::Display for ParseError {
@@ -23,6 +24,7 @@ impl fmt::Display for ParseError {
             Self::BadRunId(id) => write!(f, "invalid run id: {id:?}"),
             Self::NoTargets => write!(f, "no targets given"),
             Self::BadTarget(t) => write!(f, "invalid target: {t:?}"),
+            Self::Flag(t) => write!(f, "unknown or misplaced flag: {t:?}"),
         }
     }
 }
@@ -92,7 +94,7 @@ fn parse(args: &[String]) -> Result<(Option<&str>, &[String]), ParseError> {
         return Err(ParseError::NoTargets);
     }
     if let Some(t) = targets.iter().find(|t| bad(t.as_str())) {
-        return Err(ParseError::BadTarget(t.clone()));
+        return Err(if t.starts_with('-') { ParseError::Flag(t.clone()) } else { ParseError::BadTarget(t.clone()) });
     }
     Ok((run, targets))
 }
